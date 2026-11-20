@@ -1,49 +1,36 @@
-import { auth } from "@clerk/nextjs/server";
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import {
+  requireStockSeeAccess,
+  AccessError,
+} from "@/lib/auth/require-access";
 
 export async function GET() {
-  const { userId, orgId } = await auth();
+  try {
+    const user = await requireStockSeeAccess();
 
-  // 1. Authentication
-  if (!userId) {
     return Response.json(
-      { error: "Not authenticated" },
-      { status: 401 }
+      {
+        id: user.userId,
+        role: user.role,
+      },
+      {
+        headers: {
+          "Cache-Control": "private, no-store",
+        },
+      }
+    );
+  } catch (error) {
+    if (error instanceof AccessError) {
+      return Response.json(
+        { error: error.message },
+        { status: error.status }
+      );
+    }
+
+    console.error("StockSee authorization error", error);
+
+    return Response.json(
+      { error: "Internal server error" },
+      { status: 500 }
     );
   }
-
-  // 2. Manufacturer organization membership
-  const expectedOrgId =
-    process.env.CLERK_ORGANIZATION_ID;
-
-  if (!expectedOrgId || orgId !== expectedOrgId) {
-    return Response.json(
-      { error: "Organization access denied" },
-      { status: 403 }
-    );
-  }
-
-  // 3. Internal StockSee access
-  const [user] = await db
-    .select({
-      id: users.id,
-      role: users.role,
-    })
-    .from(users)
-    .where(eq(users.clerkUserId, userId))
-    .limit(1);
-
-  if (!user) {
-    return Response.json(
-      { error: "User not provisioned" },
-      { status: 403 }
-    );
-  }
-
-  return Response.json({
-    id: user.id,
-    role: user.role,
-  });
 }

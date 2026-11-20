@@ -15,6 +15,13 @@
       "when": 1795116701696,
       "tag": "0001_fluffy_pet_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795169757017,
+      "tag": "0002_uneven_vulture",
+      "breakpoints": true
     }
   ]
 }
