@@ -22,6 +22,20 @@
       "when": 1795169757017,
       "tag": "0002_uneven_vulture",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795178886590,
+      "tag": "0003_unique_machine_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795183689660,
+      "tag": "0004_damp_stryfe",
+      "breakpoints": true
     }
   ]
 }
