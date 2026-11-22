@@ -1,201 +1,235 @@
-
 "use client";
 
-import { useEffect, useState } from "react";
-
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-    CardDescription,
-} from "@/components/ui/card";
+import { Suspense, use, useEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import InviteEmployeeDialog from "@/components/staff/invite-employee-dialog";
+import InvitationManagement from "@/components/staff/invitation-management";
+import StaffPermissionsPreview from "@/components/staff/staff-permissions-preview";
+import type { InvitationSummary, StaffDirectoryData, StaffReadResult } from "@/lib/staff/read";
 
-
-import {
-    Table,
-    TableHeader,
-    TableHead,
-    TableBody,
-    TableRow,
-    TableCell,
-} from "@/components/ui/table";
-
-import StaffPermissionsPreview from
-    "@/components/staff/staff-permissions-preview";
-
-
-
-type Staff = {
-    id: string;
-    clerkUserId: string;
-    role: "owner" | "operator" | "viewer";
-    isActive: boolean;
+type StaffDirectoryProps = {
+  initialStaff: Promise<StaffReadResult<StaffDirectoryData>>;
+  initialSummary: Promise<StaffReadResult<InvitationSummary>>;
 };
 
-export default function StaffDirectory() {
-    const [staff, setStaff] = useState<Staff[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [refresh, setRefresh] = useState(0);
+function useStaffRefresh<T>(
+  initial: Promise<StaffReadResult<T>>,
+  url: string,
+  errorMessage: string
+) {
+  const [state, setState] = useState<{
+    initial: Promise<StaffReadResult<T>>;
+    result: StaffReadResult<T> | null;
+    loading: boolean;
+  }>();
+  const request = useRef<AbortController | null>(null);
+  const current = state?.initial === initial ? state : undefined;
 
-    const [selectedUserId, setSelectedUserId] =
-  useState<string | null>(null);
+  useEffect(() => () => request.current?.abort(), [initial]);
 
-    useEffect(() => {
-        const controller = new AbortController();
+  async function refresh() {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setState({ initial, result: current?.result ?? null, loading: true });
 
-        async function loadStaff() {
-            setLoading(true);
-            setError(null);
+    let result: StaffReadResult<T>;
+    try {
+      const response = await fetch(url, {
+        cache: "no-store",
+        credentials: "same-origin",
+        signal: controller.signal,
+      });
 
-            try {
-                const response = await fetch("/api/private/staff", {
-                    cache: "no-store",
-                    credentials: "same-origin",
-                    signal: controller.signal,
-                });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(typeof body?.error === "string"
+          ? body.error
+          : `${errorMessage} (HTTP ${response.status})`);
+      }
 
-                if (!response.ok) {
-                    throw new Error(
-                        `Unable to load staff (HTTP ${response.status})`
-                    );
-                }
+      result = { data: await response.json() as T };
+    } catch (error) {
+      result = { error: error instanceof Error ? error.message : errorMessage };
+    }
 
-                const data: { staff: Staff[] } =
-                    await response.json();
+    if (!controller.signal.aborted) {
+      setState({ initial, result, loading: false });
+    }
+  }
 
-                if (!controller.signal.aborted) {
-                    setStaff(data.staff);
-                }
-            } catch (err) {
-                if (!controller.signal.aborted) {
-                    setError(
-                        err instanceof Error
-                            ? err.message
-                            : "Unable to load staff"
-                    );
-                }
-            } finally {
-                if (!controller.signal.aborted) {
-                    setLoading(false);
-                }
-            }
-        }
+  return { result: current?.result ?? null, loading: current?.loading ?? false, refresh };
+}
 
-        loadStaff();
+function StaffRecords({
+  staff,
+  error,
+  loading,
+  onSelect,
+}: {
+  staff?: StaffDirectoryData["staff"];
+  error?: string;
+  loading: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const activeCount = staff?.filter((employee) => employee.isActive).length ?? 0;
 
-        return () => controller.abort();
-    }, [refresh]);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Employees</CardTitle>
+        <CardDescription>
+          {loading
+            ? "Loading employees..."
+            : `${staff?.length ?? 0} employees · ${activeCount} active`}
+        </CardDescription>
+      </CardHeader>
 
-    const activeCount = staff.filter(
-        (employee) => employee.isActive
-    ).length;
+      <CardContent>
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading staff records...</p>
+        ) : error ? (
+          <p role="alert" className="text-sm text-destructive">{error}</p>
+        ) : !staff?.length ? (
+          <p className="text-sm text-muted-foreground">No employees found.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Employee</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
 
-    return (
-        <main className="mx-auto max-w-5xl space-y-6 p-6">
-            <div className="flex items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-semibold">
-                        Staff Access
-                    </h1>
-                    <p className="text-sm text-muted-foreground">
-                        Manage employees and their StockSee access.
-                    </p>
-                </div>
+            <TableBody>
+              {staff.map((employee) => (
+                <TableRow key={employee.id}>
+                  <TableCell>
+                    <Button
+                      variant="link"
+                      className="h-auto p-0 text-left"
+                      onClick={() => onSelect(employee.id)}
+                    >
+                      {employee.displayName?.trim() || employee.emailAddress || "Unnamed employee"}
+                    </Button>
+                  </TableCell>
+                  <TableCell className="capitalize">{employee.role}</TableCell>
+                  <TableCell>
+                    <Badge variant={employee.isActive ? "secondary" : "outline"}>
+                      {employee.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
-                <Button
-                    variant="outline"
-                    disabled={loading}
-                    onClick={() => setRefresh((value) => value + 1)}
-                >
-                    Refresh
-                </Button>
-            </div>
+function InitialStaffRecords({
+  initialStaff,
+  result,
+  loading,
+  onSelect,
+}: {
+  initialStaff: StaffDirectoryProps["initialStaff"];
+  result: StaffReadResult<StaffDirectoryData> | null;
+  loading: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const initial = use(initialStaff);
+  const { data, error } = result ?? initial;
+  return <StaffRecords staff={data?.staff} error={error} loading={loading} onSelect={onSelect} />;
+}
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Employees</CardTitle>
-                    <CardDescription>
-                        {loading
-                            ? "Loading employees..."
-                            : `${staff.length} employees · ${activeCount} active`}
-                    </CardDescription>
-                </CardHeader>
+function StaffRefreshButton({
+  initialStaff,
+  loading,
+  onRefresh,
+}: {
+  initialStaff: StaffDirectoryProps["initialStaff"];
+  loading: boolean;
+  onRefresh: () => void;
+}) {
+  use(initialStaff);
+  return <Button variant="outline" disabled={loading} onClick={onRefresh}>Refresh</Button>;
+}
 
-                <CardContent>
-                    {error ? (
-                        <p role="alert" className="text-sm text-destructive">
-                            {error}
-                        </p>
-                    ) : loading ? (
-                        <p className="text-sm text-muted-foreground">
-                            Loading staff records...
-                        </p>
-                    ) : staff.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">
-                            No employees found.
-                        </p>
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Employee</TableHead>
-                                    <TableHead>Role</TableHead>
-                                    <TableHead>Status</TableHead>
-                                </TableRow>
-                            </TableHeader>
+export default function StaffDirectory({ initialStaff, initialSummary }: StaffDirectoryProps) {
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [permissionsRefresh, setPermissionsRefresh] = useState(0);
+  const staff = useStaffRefresh(initialStaff, "/api/private/staff", "Unable to load staff");
+  const invitations = useStaffRefresh(
+    initialSummary,
+    "/api/private/staff/invitations/summary",
+    "Unable to load invitations"
+  );
+  const summaryProps = {
+    initialSummary,
+    summaryResult: invitations.result,
+    summaryLoading: invitations.loading,
+    refreshSummary: invitations.refresh,
+  };
 
-                            <TableBody>
-                                {staff.map((employee) => (
-                                    <TableRow key={employee.id}>
-                                        <TableCell>
-                                            <Button
-                                                variant="link"
-                                                className="h-auto p-0 text-left"
-                                                onClick={() => setSelectedUserId(employee.id)}
-                                            >
-                                                {employee.clerkUserId}
-                                            </Button>
-                                        </TableCell>
+  return (
+    <main className="mx-auto max-w-5xl space-y-6 p-6">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Staff Access</h1>
+          <p className="text-sm text-muted-foreground">Manage employees and their StockSee access.</p>
+        </div>
 
-                                        <TableCell className="capitalize">
-                                            {employee.role}
-                                        </TableCell>
+        <div className="flex flex-wrap items-center gap-2">
+          <Suspense fallback={<Button disabled>Invite Employee</Button>}>
+            <InviteEmployeeDialog {...summaryProps} />
+          </Suspense>
+          <Suspense fallback={<Button variant="outline" disabled>Refresh</Button>}>
+            <StaffRefreshButton
+              initialStaff={initialStaff}
+              loading={staff.loading}
+              onRefresh={() => {
+                void staff.refresh();
+                setPermissionsRefresh((value) => value + 1);
+              }}
+            />
+          </Suspense>
+        </div>
+      </div>
 
-                                        <TableCell>
-                                            <Badge
-                                                variant={
-                                                    employee.isActive
-                                                        ? "secondary"
-                                                        : "outline"
-                                                }
-                                            >
-                                                {employee.isActive
-                                                    ? "Active"
-                                                    : "Inactive"}
-                                            </Badge>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </CardContent>
-            </Card>
+      <Suspense fallback={<StaffRecords loading onSelect={setSelectedUserId} />}>
+        <InitialStaffRecords
+          initialStaff={initialStaff}
+          result={staff.result}
+          loading={staff.loading}
+          onSelect={setSelectedUserId}
+        />
+      </Suspense>
 
-            {selectedUserId && (
-                <StaffPermissionsPreview
-                    key={selectedUserId}
-                    userId={selectedUserId}
-                    refreshKey={refresh}
-                    onStaffChanged={() =>
-                    setRefresh((value) => value + 1)}
-                />
-            )}
-        </main>
-    );
+      <Suspense fallback={(
+        <Card>
+          <CardHeader><CardTitle>Employee Invitations</CardTitle></CardHeader>
+          <CardContent><p className="text-sm">Loading invitations...</p></CardContent>
+        </Card>
+      )}>
+        <InvitationManagement {...summaryProps} />
+      </Suspense>
+
+      {selectedUserId && (
+        <StaffPermissionsPreview
+          key={selectedUserId}
+          userId={selectedUserId}
+          refreshKey={permissionsRefresh}
+          onStaffChanged={() => void staff.refresh()}
+        />
+      )}
+    </main>
+  );
 }

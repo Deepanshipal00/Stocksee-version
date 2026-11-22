@@ -4,8 +4,23 @@ import { redirect } from "next/navigation";
 
 import { requireOwner } from "@/lib/auth/require-owner";
 import { AccessError } from "@/lib/auth/require-access";
+import { getInvitationSummary, getStaffDirectory, type StaffReadResult } from "@/lib/staff/read";
 
 import StaffDirectory from "@/components/staff/staff-directory";
+
+async function loadStaffSection<T>(
+  read: () => Promise<T>,
+  fallback: string
+): Promise<StaffReadResult<T>> {
+  try {
+    return { data: await read() };
+  } catch (error) {
+    if (error instanceof AccessError) return { error: error.message };
+
+    console.error(fallback);
+    return { error: fallback };
+  }
+}
 
 async function ProtectedStaffContent() {
   try {
@@ -36,7 +51,10 @@ async function ProtectedStaffContent() {
     throw error;
   }
 
-  return <StaffDirectory />;
+  const initialStaff = loadStaffSection(getStaffDirectory, "Unable to load staff");
+  const initialSummary = loadStaffSection(getInvitationSummary, "Unable to load invitations");
+
+  return <StaffDirectory initialStaff={initialStaff} initialSummary={initialSummary} />;
 }
 
 export default function StaffPage() {

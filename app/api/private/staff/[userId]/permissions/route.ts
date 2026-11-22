@@ -34,15 +34,25 @@ export async function GET(
 
     const { userId } = await context.params;
 
-    const [employee] = await db
+    const rows = await db
       .select({
-        id: users.id,
-        role: users.role,
-        isActive: users.isActive,
+        employee: {
+          id: users.id,
+          role: users.role,
+          isActive: users.isActive,
+        },
+        permission: {
+          module: staffPermissions.module,
+          canView: staffPermissions.canView,
+          canDetails: staffPermissions.canDetails,
+          canManage: staffPermissions.canManage,
+        },
       })
       .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+      .leftJoin(staffPermissions, eq(staffPermissions.userId, users.id))
+      .where(eq(users.id, userId));
+
+    const employee = rows[0]?.employee;
 
     if (!employee) {
       return Response.json(
@@ -51,13 +61,9 @@ export async function GET(
       );
     }
 
-    const rows = await db
-      .select()
-      .from(staffPermissions)
-      .where(eq(staffPermissions.userId, userId));
-
     const permissions = permissionModules.map((module) => {
-      const row = rows.find((p) => p.module === module);
+      const row = rows.find(({ permission }) => permission?.module === module)
+        ?.permission;
 
       return {
         module,

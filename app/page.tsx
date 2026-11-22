@@ -10,7 +10,7 @@ export default function Home() {
 
       <Suspense>
         <Show when="signed-in" fallback={<Link href="/sign-in">Sign in</Link>}>
-          <Link href="/dashboard">Open dashboard</Link>
+          <Link href="/dashboard">Open Dashboard</Link>
         </Show>
       </Suspense>
     </main>

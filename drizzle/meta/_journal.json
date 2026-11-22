@@ -36,6 +36,20 @@
       "when": 1795183689660,
       "tag": "0004_damp_stryfe",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795206591948,
+      "tag": "0005_little_wraith",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795271023992,
+      "tag": "0006_hot_the_hood",
+      "breakpoints": true
     }
   ]
 }
